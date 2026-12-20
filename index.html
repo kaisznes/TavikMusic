@@ -368,9 +368,16 @@ input[type="color"] { height: 44px; padding: 4px; cursor: pointer; }
 
 @supports (padding: max(0px)) { header { padding-top: max(14px, env(safe-area-inset-top)); } }
 
-.hamburger { width: 40px; height: 40px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border);
-  color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-direction: column; gap: 4px; }
-.hamburger span { display: block; width: 16px; height: 2px; background: currentColor; border-radius: 1px; }
+.hamburger { width: 44px; height: 44px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border);
+  color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-direction: column; gap: 5px;
+  position: relative; z-index: 30; pointer-events: auto; -webkit-tap-highlight-color: transparent; touch-action: manipulation; flex-shrink: 0; }
+.hamburger span { display: block; width: 18px; height: 2px; background: currentColor; border-radius: 1px; pointer-events: none; }
+.header-actions { position: relative; z-index: 30; pointer-events: auto; }
+header { position: relative; z-index: 40; }
+.drawer { z-index: 200 !important; }
+.drawer-overlay { z-index: 190 !important; }
+.drawer.open { transform: translateX(0) !important; }
+body.drawer-open { overflow: hidden; }
 .drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 90; display: none; }
 .drawer-overlay.open { display: block; }
 .drawer {
@@ -522,7 +529,7 @@ input[type="color"] { height: 44px; padding: 4px; cursor: pointer; }
 <div id="app">
   <header>
     <div class="header-actions" style="order:0">
-      <button class="hamburger" id="btn-menu" title="Menú" aria-label="Menú">
+      <button type="button" class="hamburger" id="btn-menu" title="Menú" aria-label="Menú" aria-expanded="false">
         <span></span><span></span><span></span>
       </button>
     </div>
@@ -1808,10 +1815,46 @@ document.getElementById('logo-image-clear').onclick=()=>applyCustomLogo(null);
 document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
 
 // Drawer menu
-function openDrawer(){document.getElementById('drawer').classList.add('open');document.getElementById('drawer-overlay').classList.add('open');}
-function closeDrawer(){document.getElementById('drawer').classList.remove('open');document.getElementById('drawer-overlay').classList.remove('open');}
-document.getElementById('btn-menu').onclick=openDrawer;
-document.getElementById('drawer-overlay').onclick=closeDrawer;
+function openDrawer(){
+  const d=document.getElementById('drawer');
+  const o=document.getElementById('drawer-overlay');
+  const b=document.getElementById('btn-menu');
+  if(d) d.classList.add('open');
+  if(o) o.classList.add('open');
+  if(b) b.setAttribute('aria-expanded','true');
+  document.body.classList.add('drawer-open');
+}
+function closeDrawer(){
+  const d=document.getElementById('drawer');
+  const o=document.getElementById('drawer-overlay');
+  const b=document.getElementById('btn-menu');
+  if(d) d.classList.remove('open');
+  if(o) o.classList.remove('open');
+  if(b) b.setAttribute('aria-expanded','false');
+  document.body.classList.remove('drawer-open');
+}
+function toggleDrawer(){
+  const d=document.getElementById('drawer');
+  if(d && d.classList.contains('open')) closeDrawer(); else openDrawer();
+}
+(function bindMenuButton(){
+  function bind(){
+    const btn=document.getElementById('btn-menu');
+    const overlay=document.getElementById('drawer-overlay');
+    if(btn){
+      btn.onclick=null;
+      btn.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();toggleDrawer();},true);
+      btn.addEventListener('touchend',function(e){e.preventDefault();toggleDrawer();},{passive:false});
+    }
+    if(overlay){
+      overlay.onclick=null;
+      overlay.addEventListener('click',function(e){e.preventDefault();closeDrawer();});
+    }
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',bind);
+  else bind();
+})();
+
 document.querySelectorAll('#lib-filter-toggle button').forEach(b=>{
   b.addEventListener('click',()=>{
     state.libraryFilter=b.dataset.filter||'all';
