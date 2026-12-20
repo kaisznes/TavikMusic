@@ -1819,8 +1819,8 @@ function openDrawer(){
   const d=document.getElementById('drawer');
   const o=document.getElementById('drawer-overlay');
   const b=document.getElementById('btn-menu');
-  if(d) d.classList.add('open');
-  if(o) o.classList.add('open');
+  if(d){ d.classList.add('open'); d.style.transform='translateX(0)'; d.style.visibility='visible'; }
+  if(o){ o.classList.add('open'); o.style.display='block'; }
   if(b) b.setAttribute('aria-expanded','true');
   document.body.classList.add('drawer-open');
 }
@@ -1828,8 +1828,8 @@ function closeDrawer(){
   const d=document.getElementById('drawer');
   const o=document.getElementById('drawer-overlay');
   const b=document.getElementById('btn-menu');
-  if(d) d.classList.remove('open');
-  if(o) o.classList.remove('open');
+  if(d){ d.classList.remove('open'); d.style.transform=''; d.style.visibility=''; }
+  if(o){ o.classList.remove('open'); o.style.display=''; }
   if(b) b.setAttribute('aria-expanded','false');
   document.body.classList.remove('drawer-open');
 }
@@ -1841,15 +1841,28 @@ function toggleDrawer(){
   function bind(){
     const btn=document.getElementById('btn-menu');
     const overlay=document.getElementById('drawer-overlay');
+    let lastToggle=0;
+    function doToggle(e){
+      if(e){e.preventDefault();e.stopPropagation();}
+      const now=Date.now();
+      if(now-lastToggle<400)return; // evita doble disparo touch+click
+      lastToggle=now;
+      toggleDrawer();
+    }
     if(btn){
       btn.onclick=null;
-      btn.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();toggleDrawer();},true);
-      btn.addEventListener('touchend',function(e){e.preventDefault();toggleDrawer();},{passive:false});
+      btn.ontouchend=null;
+      btn.addEventListener('click', doToggle, true);
     }
     if(overlay){
       overlay.onclick=null;
-      overlay.addEventListener('click',function(e){e.preventDefault();closeDrawer();});
+      overlay.addEventListener('click', function(e){e.preventDefault();closeDrawer();});
     }
+    // respaldo por si algo pisa el listener del botón
+    document.addEventListener('click', function(e){
+      const t=e.target.closest && e.target.closest('#btn-menu, .hamburger');
+      if(t) doToggle(e);
+    }, true);
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',bind);
   else bind();
