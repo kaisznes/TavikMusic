@@ -202,8 +202,22 @@ nav {
   color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;
 }
 .ctrl-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ctrl-btn.main { width: 64px; height: 64px; background: var(--gradient-main); box-shadow: 0 8px 22px rgba(var(--accent-rgb), 0.4); }
-.ctrl-btn.main svg { width: 26px; height: 26px; fill: #fff; stroke: none; }
+.ctrl-btn.main {
+  width: 68px; height: 68px; border-radius: 50%;
+  background: var(--gradient-main);
+  box-shadow: 0 0 0 0 transparent, 0 10px 28px rgba(var(--accent-rgb), 0.45);
+  display: flex; align-items: center; justify-content: center;
+  position: relative; overflow: visible;
+}
+.ctrl-btn.main::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--accent-rgb),0.35) 0%, transparent 70%);
+  z-index: -1; pointer-events: none;
+}
+.ctrl-btn.main svg {
+  width: 28px; height: 28px; fill: #fff; stroke: none;
+  display: block; margin: 0; position: relative; left: 1px; /* triángulo play óptico */
+}
 .ctrl-btn:active { transform: scale(0.9); }
 .ctrl-btn.active-mode { color: var(--accent); }
 .btn-frames-on .ctrl-btn, .btn-frames-on .mini-btn.play {
@@ -374,20 +388,12 @@ input[type="color"] { height: 44px; padding: 4px; cursor: pointer; }
 .hamburger span { display: block; width: 18px; height: 2px; background: currentColor; border-radius: 1px; pointer-events: none; }
 .header-actions { position: relative; z-index: 30; pointer-events: auto; }
 header { position: relative; z-index: 40; }
-.drawer { z-index: 200 !important; }
-.drawer-overlay { z-index: 190 !important; }
-.drawer.open { transform: translateX(0) !important; }
+/* stacking moved */
 body.drawer-open { overflow: hidden; }
-.drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 90; display: none; }
-.drawer-overlay.open { display: block; }
-.drawer {
-  position: fixed; top: 0; left: 0; bottom: 0; width: min(300px, 85vw);
-  background: linear-gradient(175deg, #0f1623 0%, #0a0e18 40%, #0c1220 100%);
-  z-index: 95; transform: translateX(-100%); transition: transform 0.3s cubic-bezier(.22,1,.36,1);
-  padding: 0; border-right: 1px solid rgba(255,255,255,0.08); overflow-y: auto;
-  box-shadow: 8px 0 40px rgba(0,0,0,0.5);
-}
-.drawer.open { transform: translateX(0); }
+/* old overlay */
+/* old overlay open */
+/* drawer base replaced below */
+/* old drawer.open */
 .drawer-hero {
   padding: 28px 18px 18px;
   background: linear-gradient(135deg, rgba(var(--accent-rgb),0.25), rgba(99,102,241,0.12));
@@ -493,11 +499,74 @@ body.drawer-open { overflow: hidden; }
 .profile-stat .l{font-size:.7rem;color:var(--text-muted);margin-top:2px}
 .profile-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 
+.drawer {
+  position: fixed !important; top: 0 !important; left: 0 !important; bottom: 0 !important;
+  width: min(300px, 86vw) !important;
+  background: linear-gradient(175deg, #0f1623 0%, #0a0e18 40%, #0c1220 100%) !important;
+  z-index: 9999 !important;
+  transform: translateX(-105%);
+  transition: transform 0.28s cubic-bezier(.22,1,.36,1);
+  padding: 0; border-right: 1px solid rgba(255,255,255,0.08); overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  box-shadow: 8px 0 32px rgba(0,0,0,.45);
+}
+.drawer.open {
+  transform: translateX(0) !important;
+}
+.drawer-overlay {
+  position: fixed !important; inset: 0 !important;
+  background: rgba(0,0,0,0.55) !important;
+  z-index: 9998 !important;
+  display: none;
+}
+.drawer-overlay.open {
+  display: block !important;
+}
+
 </style>
+
+<script>
+window.tavikToggleMenu = function(e){
+  try{
+    if(e && e.preventDefault){ e.preventDefault(); e.stopPropagation(); }
+    var d=document.getElementById('drawer');
+    var o=document.getElementById('drawer-overlay');
+    var b=document.getElementById('btn-menu');
+    if(!d) return;
+    var willOpen = !d.classList.contains('open');
+    if(willOpen){
+      d.classList.add('open');
+      d.style.setProperty('transform','translateX(0)','important');
+      d.style.setProperty('visibility','visible','important');
+      d.style.setProperty('z-index','9999','important');
+      if(o){ o.classList.add('open'); o.style.setProperty('display','block','important'); o.style.setProperty('z-index','9998','important'); }
+      if(b) b.setAttribute('aria-expanded','true');
+      document.body.classList.add('drawer-open');
+    } else {
+      d.classList.remove('open');
+      d.style.removeProperty('transform');
+      d.style.removeProperty('visibility');
+      if(o){ o.classList.remove('open'); o.style.removeProperty('display'); }
+      if(b) b.setAttribute('aria-expanded','false');
+      document.body.classList.remove('drawer-open');
+    }
+  }catch(err){ console.error('menu', err); }
+};
+window.tavikCloseMenu = function(){
+  var d=document.getElementById('drawer');
+  var o=document.getElementById('drawer-overlay');
+  var b=document.getElementById('btn-menu');
+  if(d){ d.classList.remove('open'); d.style.removeProperty('transform'); d.style.removeProperty('visibility'); }
+  if(o){ o.classList.remove('open'); o.style.removeProperty('display'); }
+  if(b) b.setAttribute('aria-expanded','false');
+  document.body.classList.remove('drawer-open');
+};
+</script>
+
 </head>
 <body>
 
-<div class="drawer-overlay" id="drawer-overlay"></div>
+<div class="drawer-overlay" id="drawer-overlay" onclick="window.tavikCloseMenu&&window.tavikCloseMenu()"></div>
 <div class="drawer" id="drawer">
   <div class="drawer-hero">
     <div class="drawer-hero-logo" id="drawer-logo">
@@ -529,7 +598,8 @@ body.drawer-open { overflow: hidden; }
 <div id="app">
   <header>
     <div class="header-actions" style="order:0">
-      <button type="button" class="hamburger" id="btn-menu" title="Menú" aria-label="Menú" aria-expanded="false">
+      <button type="button" class="hamburger" id="btn-menu" title="Menú" aria-label="Menú" aria-expanded="false"
+        onclick="window.tavikToggleMenu&&window.tavikToggleMenu(event)">
         <span></span><span></span><span></span>
       </button>
     </div>
@@ -1815,28 +1885,9 @@ document.getElementById('logo-image-clear').onclick=()=>applyCustomLogo(null);
 document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
 
 // Drawer menu
-function openDrawer(){
-  const d=document.getElementById('drawer');
-  const o=document.getElementById('drawer-overlay');
-  const b=document.getElementById('btn-menu');
-  if(d){ d.classList.add('open'); d.style.transform='translateX(0)'; d.style.visibility='visible'; }
-  if(o){ o.classList.add('open'); o.style.display='block'; }
-  if(b) b.setAttribute('aria-expanded','true');
-  document.body.classList.add('drawer-open');
-}
-function closeDrawer(){
-  const d=document.getElementById('drawer');
-  const o=document.getElementById('drawer-overlay');
-  const b=document.getElementById('btn-menu');
-  if(d){ d.classList.remove('open'); d.style.transform=''; d.style.visibility=''; }
-  if(o){ o.classList.remove('open'); o.style.display=''; }
-  if(b) b.setAttribute('aria-expanded','false');
-  document.body.classList.remove('drawer-open');
-}
-function toggleDrawer(){
-  const d=document.getElementById('drawer');
-  if(d && d.classList.contains('open')) closeDrawer(); else openDrawer();
-}
+function openDrawer(){ if(window.tavikToggleMenu){ var d=document.getElementById('drawer'); if(d && !d.classList.contains('open')) window.tavikToggleMenu(); } }
+function closeDrawer(){ if(window.tavikCloseMenu) window.tavikCloseMenu(); }
+function toggleDrawer(){ if(window.tavikToggleMenu) window.tavikToggleMenu(); }
 (function bindMenuButton(){
   function bind(){
     const btn=document.getElementById('btn-menu');
