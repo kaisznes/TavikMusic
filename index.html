@@ -1659,6 +1659,7 @@ function initEQ(){
       f.type='peaking';f.frequency.value=freq;f.Q.value=1.2;f.gain.value=eqState.gains[i]||0;
       prev.connect(f);prev=f;eqState.filters.push(f);
     });
+    eqState.analyser=eqState.ctx.createAnalyser();eqState.analyser.fftSize=128;eqState.analyser.smoothingTimeConstant=.78;prev.connect(eqState.analyser);
     prev.connect(eqState.ctx.destination);
     eqState.ready=true;
   }catch(e){console.warn('EQ init',e);toast('Ecualizador no disponible en este navegador');}
@@ -2018,6 +2019,127 @@ document.getElementById('np-cover').onclick=()=>{
 // Ensure playTrackById reloads lyrics from track after save
 
 document.addEventListener('click',e=>{if(!e.target.closest('#ctx-menu'))document.getElementById('ctx-menu').classList.remove('open');});
+
+// ===== TAVIK STUDIO: visualizador, color auto, karaoke, LRCLIB, media session, velocidad, bucle A-B =====
+(function studio(){
+const $=id=>document.getElementById(id);
+const css=document.createElement('style');
+css.textContent=`#viz{width:88%;height:64px;margin:10px 0 2px;border-radius:14px;background:rgba(0,0,0,.25)}
+#np-cover{transition:transform .08s linear,box-shadow .4s;box-shadow:0 10px 50px rgba(var(--accent-rgb),.35)}
+.studio{display:flex;flex-wrap:wrap;gap:8px;width:88%;margin:0 0 10px}
+.studio .btn{flex:1 1 30%;font-size:.72rem;padding:10px 6px}
+.studio .btn.on{outline:1px solid var(--accent);color:var(--accent)}
+#kara{position:fixed;inset:0;z-index:200;display:none;background:#05070d;overflow:hidden}
+#kara.open{display:block}
+#kara .bg{position:absolute;inset:-25%;background-size:cover;background-position:center;filter:blur(60px) brightness(.45) saturate(1.7)}
+#kara .in{position:relative;height:100%;overflow-y:auto;padding:40vh 24px;text-align:center;-webkit-mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent);mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent)}
+#kara .l{font-size:1.7rem;font-weight:800;color:rgba(255,255,255,.28);padding:11px 0;transition:all .35s}
+#kara .l.c{color:#fff;transform:scale(1.07);text-shadow:0 0 28px rgba(var(--accent-rgb),.85)}
+#kara .x{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:16px;z-index:2}`;
+document.head.appendChild(css);
+
+// --- Panel de botones + canvas del visualizador
+const cv=document.createElement('canvas');cv.id='viz';cv.width=600;cv.height=130;$('np-cover').after(cv);
+const p=document.createElement('div');p.className='studio';
+p.innerHTML='<button class="btn btn-secondary" id="s-lrc">🔎 Buscar letra</button><button class="btn btn-secondary" id="s-full">🎤 Karaoke</button><button class="btn btn-secondary" id="s-col">🎨 Color auto</button><button class="btn btn-secondary" id="s-spd">⚡ 1x</button><button class="btn btn-secondary" id="s-ab">🔁 A-B</button>';
+$('lyrics-display').before(p);
+
+// --- Visualizador (analizador real en pistas locales, simulado en online)
+const g=cv.getContext('2d');const data=new Uint8Array(64);let fake=0;
+(function frame(){requestAnimationFrame(frame);
+  if(state.currentPage!=='now')return;
+  const an=eqState.analyser;
+  if(an&&eqState.useReal)an.getByteFrequencyData(data);
+  else{fake+=.08;for(let i=0;i<64;i++)data[i]=state.isPlaying?Math.max(0,Math.min(255,(90+70*Math.sin(fake*1.3+i*.45)*Math.sin(fake*.7+i*.12)+Math.random()*30)*(1-i/110))):0;}
+  g.clearRect(0,0,600,130);
+  const rgb=(getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb')||'37,211,102').trim();
+  const n=48,w=600/n;
+  for(let i=0;i<n;i++){const v=data[i]/255,h=Math.max(3,v*124);g.fillStyle='rgba('+rgb+','+(.35+v*.65)+')';g.beginPath();if(g.roundRect)g.roundRect(i*w+2,130-h,w-4,h,4);else g.rect(i*w+2,130-h,w-4,h);g.fill();}
+  const bass=(data[0]+data[1]+data[2]+data[3])/1020;
+  $('np-cover').style.transform='scale('+(1+bass*.05)+')';
+})();
+audio.addEventListener('play',()=>{
+  const t=getCurrentTrack();const local=t&&!t.online&&!t.url;
+  if(local)initEQ();
+  if(eqState.ctx&&eqState.ctx.state==='suspended')eqState.ctx.resume();
+  eqState.useReal=!!(eqState.analyser&&local);
+});
+
+// --- Color automático desde la portada
+let dyn=localStorage.getItem('tavik_dyn')!=='0';
+function paintCol(){$('s-col').classList.toggle('on',dyn);}
+function applyColor(t){
+  if(!dyn||!t||!t.cover){if(!dyn||!t)applyTheme(state.theme);return;}
+  const im=new Image();im.onload=()=>{
+    const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d');x.drawImage(im,0,0,24,24);
+    const d=x.getImageData(0,0,24,24).data;let best=null,bs=0;
+    for(let i=0;i<d.length;i+=4){const mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2]);const sc=((mx-mn)/(mx||1))*(mx/255)*(mx>60?1:0);if(sc>bs){bs=sc;best=[d[i],d[i+1],d[i+2]];}}
+    if(!best||bs<.15)return;
+    const f=Math.max(1,175/Math.max(...best));best=best.map(v=>Math.min(255,Math.round(v*f)));
+    const r=document.documentElement.style;r.setProperty('--accent','rgb('+best+')');r.setProperty('--accent-rgb',best.join(', '));
+  };im.src=t.cover;
+}
+$('s-col').onclick=()=>{dyn=!dyn;localStorage.setItem('tavik_dyn',dyn?'1':'0');paintCol();applyColor(getCurrentTrack());toast(dyn?'Color automático activado':'Color del tema');};
+paintCol();
+
+// --- Media Session (pantalla de bloqueo y notificaciones)
+function mediaMeta(t){if(!('mediaSession' in navigator)||!t)return;
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:t.artist||'',album:'Tavik Music',artwork:t.cover?[{src:t.cover,sizes:'512x512'}]:[]});}catch(e){}}
+if('mediaSession' in navigator){const ms=navigator.mediaSession;
+  [['play',()=>audio.play()],['pause',()=>audio.pause()],['previoustrack',()=>prevTrack()],['nexttrack',()=>nextTrack()],
+   ['seekto',e=>{audio.currentTime=e.seekTime;}],['seekbackward',()=>{audio.currentTime=Math.max(0,audio.currentTime-10);}],['seekforward',()=>{audio.currentTime+=10;}]
+  ].forEach(([a,f])=>{try{ms.setActionHandler(a,f);}catch(e){}});
+  audio.addEventListener('timeupdate',()=>{try{if(audio.duration&&isFinite(audio.duration))ms.setPositionState({duration:audio.duration,position:audio.currentTime,playbackRate:audio.playbackRate});}catch(e){}});
+}
+
+// --- Velocidad y bucle A-B
+const SP=[1,1.25,1.5,2,.75];let si=0;
+$('s-spd').onclick=()=>{si=(si+1)%SP.length;const v=SP[si];audio.defaultPlaybackRate=v;audio.playbackRate=v;audio.preservesPitch=true;$('s-spd').textContent='⚡ '+v+'x';$('s-spd').classList.toggle('on',v!==1);};
+let A=null,B=null;
+$('s-ab').onclick=()=>{
+  if(A===null){A=audio.currentTime;$('s-ab').textContent='🔁 A→?';toast('Punto A marcado');}
+  else if(B===null){B=audio.currentTime;if(B<=A+.5){A=B=null;$('s-ab').textContent='🔁 A-B';return toast('B debe ir después de A');}$('s-ab').textContent='🔁 Bucle ON';$('s-ab').classList.add('on');toast('Repitiendo el fragmento');}
+  else{A=B=null;$('s-ab').textContent='🔁 A-B';$('s-ab').classList.remove('on');toast('Bucle desactivado');}
+};
+audio.addEventListener('timeupdate',()=>{if(A!==null&&B!==null&&audio.currentTime>=B)audio.currentTime=A;});
+
+// --- Karaoke pantalla completa
+const k=document.createElement('div');k.id='kara';
+k.innerHTML='<div class="bg"></div><button class="icon-btn x" id="kx">✕</button><div class="in" id="kin"></div>';document.body.appendChild(k);
+let lastK=-2;
+function kRender(){const t=getCurrentTrack();k.querySelector('.bg').style.backgroundImage=t&&t.cover?'url('+t.cover+')':'none';
+  const L=state.currentLyrics||[];$('kin').innerHTML=L.length?L.map((l,i)=>'<div class="l" data-i="'+i+'">'+escapeHtml(l.text)+'</div>').join(''):'<div class="l">Sin letra todavía.<br>Usa «Buscar letra» ✨</div>';lastK=-2;kSync();}
+function kSync(){if(!k.classList.contains('open')||state.lyricIndex===lastK)return;lastK=state.lyricIndex;
+  k.querySelectorAll('.l').forEach(e=>e.classList.toggle('c',+e.dataset.i===lastK));
+  const c=k.querySelector('.l.c');if(c)c.scrollIntoView({block:'center',behavior:'smooth'});}
+audio.addEventListener('timeupdate',kSync);
+function openK(){if(!getCurrentTrack())return toast('Reproduce una canción primero');k.classList.add('open');kRender();}
+$('s-full').onclick=openK;$('lyrics-display').addEventListener('dblclick',openK);
+$('kx').onclick=()=>k.classList.remove('open');
+k.addEventListener('click',e=>{if(e.target.id==='kara'||e.target.classList.contains('bg'))k.classList.remove('open');});
+
+// --- Buscar letra sincronizada en LRCLIB
+$('s-lrc').onclick=async()=>{
+  const t=getCurrentTrack();if(!t)return toast('Reproduce una canción primero');
+  toast('Buscando letra…',7000);
+  const clean=s=>(s||'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/\s+/g,' ').trim();
+  const nm=clean(t.name),ar=/desconocid/i.test(t.artist||'')?'':clean(t.artist);
+  try{
+    let r=null;
+    if(ar){const q=new URLSearchParams({track_name:nm,artist_name:ar});if(audio.duration)q.set('duration',Math.round(audio.duration));
+      const x=await fetch('https://lrclib.net/api/get?'+q);if(x.ok)r=await x.json();}
+    if(!r||!r.syncedLyrics){const x=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent((ar+' '+nm).trim()));const a=x.ok?await x.json():[];r=a.find(i=>i.syncedLyrics)||null;}
+    if(!r||!r.syncedLyrics)return toast('No hay letra sincronizada. Prueba con el Editor.');
+    const lines=[];r.syncedLyrics.split('\n').forEach(l=>{const m=l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);if(m&&m[3].trim())lines.push({time:(+m[1])*60+(+m[2]),text:m[3].trim()});});
+    if(!lines.length)return toast('La letra encontrada no tiene tiempos.');
+    t.lyrics=lines;saveData();state.currentLyrics=[...lines];state.lyricIndex=-1;renderLyrics();if(k.classList.contains('open'))kRender();
+    toast('Letra lista: '+lines.length+' líneas ✓');
+  }catch(e){toast('Sin conexión o servicio no disponible');}
+};
+
+// --- Al cambiar de canción
+audio.addEventListener('loadedmetadata',()=>{const t=getCurrentTrack();applyColor(t);mediaMeta(t);A=B=null;$('s-ab').textContent='🔁 A-B';$('s-ab').classList.remove('on');if(k.classList.contains('open'))setTimeout(kRender,300);});
+})();
 
 (async function init(){
   try{state.db=await openDB();}catch(e){}
