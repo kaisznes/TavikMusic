@@ -1124,6 +1124,7 @@ function renderProfile(){
   if(av) av.innerHTML=state.profileAvatar?`<img src="${state.profileAvatar}" alt="Foto de perfil">`:'<svg viewBox="0 0 24 24" style="width:32px;height:32px;stroke:#fff;fill:none;stroke-width:1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
   const ban=document.getElementById('profile-banner');
   if(ban) ban.innerHTML=state.profileBanner?`<img src="${state.profileBanner}" alt="Banner del perfil">`:'<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:.85rem">Toca para añadir un banner</div>';
+  window.tavikPV&&window.tavikPV();
   const favs=state.tracks.filter(t=>t.favorite);
   const box=document.getElementById('profile-favs');
   if(box){
@@ -1217,7 +1218,7 @@ function updateNowPlayingUI(){const t=getCurrentTrack();const cover=document.get
     cover.innerHTML='<svg class="placeholder-svg" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';return;}
   document.getElementById('np-title').textContent=t.name;document.getElementById('np-artist').textContent=t.artist||'Artista desconocido';
   cover.innerHTML=t.cover?`<img src="${t.cover}">`:'<svg class="placeholder-svg" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
-  renderLyrics();updateModeButtons();}
+  renderLyrics();updateModeButtons();window.tavikCover&&window.tavikCover();}
 function updateModeButtons(){document.querySelectorAll('.mode-btn').forEach(b=>b.classList.toggle('active',b.dataset.mode===state.playMode));
   document.getElementById('btn-shuffle').classList.toggle('active-mode',state.playMode==='shuffle');
   document.getElementById('btn-repeat').classList.toggle('active-mode',state.playMode==='repeat-one');}
@@ -1963,17 +1964,17 @@ document.getElementById('pld-cover').onclick=setPlaylistCover;
     state.profileColor=document.getElementById('profile-color')?.value||'#25d366';state.profileStatus=document.getElementById('profile-status')?.value||'En línea';document.documentElement.style.setProperty('--profile-accent',state.profileColor);
     saveData(); toast('Perfil guardado');
   };
-  function pickImg(cb){
-    const input=document.createElement('input'); input.type='file'; input.accept='image/*,image/gif';
-    input.onchange=e=>{const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=()=>cb(r.result); r.readAsDataURL(f);};
+  function pickImg(cb,kind){
+    const input=document.createElement('input'); input.type='file'; input.accept='image/*,video/*';
+    input.onchange=e=>{const f=e.target.files[0]; if(!f)return; if(f.type.startsWith('video/')){window.tavikProfVideo(kind,f).then(()=>{renderProfile();toast('Video de perfil listo ✓');});return;} window.tavikClearPV&&window.tavikClearPV(kind); const r=new FileReader(); r.onload=()=>cb(r.result); r.readAsDataURL(f);};
     input.click();
   }
   document.getElementById('profile-color')?.addEventListener('input',e=>{document.documentElement.style.setProperty('--profile-accent',e.target.value);const p=document.getElementById('profile-status-preview');if(p)p.style.color=e.target.value;});
   document.getElementById('profile-status')?.addEventListener('change',e=>{const p=document.getElementById('profile-status-preview');if(p)p.textContent='● '+e.target.value+' · Perfil de artista';});
   const av=document.getElementById('profile-avatar');
-  if(av) av.onclick=()=>pickImg(url=>{state.profileAvatar=url; saveData(); renderProfile(); toast('Foto actualizada');});
+  if(av) av.onclick=()=>pickImg(url=>{state.profileAvatar=url; saveData(); renderProfile(); toast('Foto actualizada');},'avatar');
   const ban=document.getElementById('profile-banner');
-  if(ban) ban.onclick=()=>pickImg(url=>{state.profileBanner=url; saveData(); renderProfile(); toast('Banner actualizado');});
+  if(ban) ban.onclick=()=>pickImg(url=>{state.profileBanner=url; saveData(); renderProfile(); toast('Banner actualizado');},'banner');
 })();
 
 // Extra colors
@@ -2041,9 +2042,14 @@ document.head.appendChild(css);
 // --- Panel de botones + canvas del visualizador
 const cv=document.createElement('canvas');cv.id='viz';cv.width=600;cv.height=130;$('np-cover').after(cv);
 const p=document.createElement('div');p.className='studio';
-p.innerHTML='<button class="btn btn-secondary" id="s-lrc">🔎 Buscar letra</button><button class="btn btn-secondary" id="s-full">🎤 Karaoke</button><button class="btn btn-secondary" id="s-col">🎨 Color auto</button><button class="btn btn-secondary" id="s-spd">⚡ 1x</button><button class="btn btn-secondary" id="s-ab">🔁 A-B</button>';
+p.innerHTML='<button class="btn btn-secondary" id="s-lrc">🔎 Buscar letra</button><button class="btn btn-secondary" id="s-full">🎤 Karaoke</button><button class="btn btn-secondary" id="s-col">🎨 Color auto</button><button class="btn btn-secondary" id="s-spd">⚡ 1x</button><button class="btn btn-secondary" id="s-ab">🔁 A-B</button><button class="btn btn-secondary" id="s-mix">🎛 Mezclador</button><button class="btn btn-secondary" id="s-vid">🎬 Video</button><button class="btn btn-secondary" id="s-view" style="display:none">🖼 Ver</button><button class="btn btn-secondary" id="s-viz">🌈 Visual</button><button class="btn btn-secondary" id="s-auto">✨ Auto-letra</button><button class="btn btn-secondary" id="s-stat">📊 Stats</button>';
 $('lyrics-display').before(p);
 
+let vs=+localStorage.getItem('tavik_vs')||0;
+function drawViz(g,d,rgb){const n=48,w=600/n;
+  if(vs===2){g.strokeStyle='rgb('+rgb+')';g.lineWidth=4;g.lineCap='round';g.beginPath();for(let i=0;i<n;i++){const y=65-(d[i]/255)*60*(i%2?1:-1);i?g.lineTo(i*w+w/2,y):g.moveTo(w/2,y);}g.stroke();return;}
+  for(let i=0;i<n;i++){const v=d[i]/255,h=Math.max(3,v*(vs?60:124)),y=vs?65-h:130-h,hh=vs?2*h:h;g.fillStyle='rgba('+rgb+','+(.35+v*.65)+')';g.beginPath();if(g.roundRect)g.roundRect(i*w+2,y,w-4,hh,4);else g.rect(i*w+2,y,w-4,hh);g.fill();}}
+document.getElementById('s-viz').onclick=()=>{vs=(vs+1)%3;localStorage.setItem('tavik_vs',vs);toast(['Visual: barras','Visual: espejo','Visual: onda'][vs]);};
 // --- Visualizador (analizador real en pistas locales, simulado en online)
 const g=cv.getContext('2d');const data=new Uint8Array(64);let fake=0;
 (function frame(){requestAnimationFrame(frame);
@@ -2053,8 +2059,7 @@ const g=cv.getContext('2d');const data=new Uint8Array(64);let fake=0;
   else{fake+=.08;for(let i=0;i<64;i++)data[i]=state.isPlaying?Math.max(0,Math.min(255,(90+70*Math.sin(fake*1.3+i*.45)*Math.sin(fake*.7+i*.12)+Math.random()*30)*(1-i/110))):0;}
   g.clearRect(0,0,600,130);
   const rgb=(getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb')||'37,211,102').trim();
-  const n=48,w=600/n;
-  for(let i=0;i<n;i++){const v=data[i]/255,h=Math.max(3,v*124);g.fillStyle='rgba('+rgb+','+(.35+v*.65)+')';g.beginPath();if(g.roundRect)g.roundRect(i*w+2,130-h,w-4,h,4);else g.rect(i*w+2,130-h,w-4,h);g.fill();}
+  drawViz(g,data,rgb);
   const bass=(data[0]+data[1]+data[2]+data[3])/1020;
   $('np-cover').style.transform='scale('+(1+bass*.05)+')';
 })();
@@ -2118,27 +2123,103 @@ $('s-full').onclick=openK;$('lyrics-display').addEventListener('dblclick',openK)
 $('kx').onclick=()=>k.classList.remove('open');
 k.addEventListener('click',e=>{if(e.target.id==='kara'||e.target.classList.contains('bg'))k.classList.remove('open');});
 
-// --- Buscar letra sincronizada en LRCLIB
-$('s-lrc').onclick=async()=>{
-  const t=getCurrentTrack();if(!t)return toast('Reproduce una canción primero');
-  toast('Buscando letra…',7000);
-  const clean=s=>(s||'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/\s+/g,' ').trim();
-  const nm=clean(t.name),ar=/desconocid/i.test(t.artist||'')?'':clean(t.artist);
-  try{
-    let r=null;
-    if(ar){const q=new URLSearchParams({track_name:nm,artist_name:ar});if(audio.duration)q.set('duration',Math.round(audio.duration));
-      const x=await fetch('https://lrclib.net/api/get?'+q);if(x.ok)r=await x.json();}
-    if(!r||!r.syncedLyrics){const x=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent((ar+' '+nm).trim()));const a=x.ok?await x.json():[];r=a.find(i=>i.syncedLyrics)||null;}
-    if(!r||!r.syncedLyrics)return toast('No hay letra sincronizada. Prueba con el Editor.');
-    const lines=[];r.syncedLyrics.split('\n').forEach(l=>{const m=l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);if(m&&m[3].trim())lines.push({time:(+m[1])*60+(+m[2]),text:m[3].trim()});});
-    if(!lines.length)return toast('La letra encontrada no tiene tiempos.');
-    t.lyrics=lines;saveData();state.currentLyrics=[...lines];state.lyricIndex=-1;renderLyrics();if(k.classList.contains('open'))kRender();
-    toast('Letra lista: '+lines.length+' líneas ✓');
-  }catch(e){toast('Sin conexión o servicio no disponible');}
-};
-
 // --- Al cambiar de canción
 audio.addEventListener('loadedmetadata',()=>{const t=getCurrentTrack();applyColor(t);mediaMeta(t);A=B=null;$('s-ab').textContent='🔁 A-B';$('s-ab').classList.remove('on');if(k.classList.contains('open'))setTimeout(kRender,300);});
+})();
+
+// ===== TAVIK STUDIO 2: mezclador, letras reforzadas, video (perfil/portada), estadísticas =====
+(function studio2(){
+const $=id=>document.getElementById(id);
+const J=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||d);}catch(e){return JSON.parse(d);}};
+const vUrl={};
+async function vidUrl(key){if(vUrl[key])return vUrl[key];const b=await getBlob(key);if(!b)return null;return vUrl[key]=URL.createObjectURL(b);}
+const VSTYLE='width:100%;height:100%;object-fit:cover';
+
+// ---------- VIDEO EN PERFIL (foto y banner)
+window.tavikClearPV=k=>{const o=J('tavik_pv','{}');delete o[k];localStorage.setItem('tavik_pv',JSON.stringify(o));};
+window.tavikProfVideo=async(k,f)=>{await saveBlob('pv-'+k,f);delete vUrl['pv-'+k];const o=J('tavik_pv','{}');o[k]=1;localStorage.setItem('tavik_pv',JSON.stringify(o));};
+window.tavikPV=async()=>{const o=J('tavik_pv','{}');
+  for(const k of ['avatar','banner']){if(!o[k])continue;const u=await vidUrl('pv-'+k),el=$('profile-'+k);
+    if(el&&u)el.innerHTML='<video src="'+u+'" autoplay muted loop playsinline style="'+VSTYLE+'"></video>';}};
+
+// ---------- VIDEO EN PORTADA (con selector portada / video)
+const vids=()=>J('tavik_vids','{}');let vEl=null;
+function paintView(){const t=getCurrentTrack(),o=t&&vids()[t.id],b=$('s-view');b.style.display=o?'':'none';if(o)b.textContent=o.mode==='video'?'🎬 Viendo: video':'🖼 Viendo: portada';}
+window.tavikCover=async()=>{vEl=null;const t=getCurrentTrack();paintView();if(!t)return;const o=vids()[t.id];if(!o||o.mode!=='video')return;
+  const u=await vidUrl('vid-'+t.id);if(!u||getCurrentTrack()!==t)return;
+  const c=$('np-cover');c.innerHTML='<video src="'+u+'" muted loop playsinline style="'+VSTYLE+'"></video>';vEl=c.firstChild;if(state.isPlaying)vEl.play().catch(()=>{});};
+audio.addEventListener('timeupdate',()=>{if(!vEl||!vEl.duration)return;const tg=audio.currentTime%vEl.duration,d=Math.abs(vEl.currentTime-tg);if(d>.5&&d<vEl.duration-.5)vEl.currentTime=tg;});
+audio.addEventListener('play',()=>{if(vEl)vEl.play().catch(()=>{});});audio.addEventListener('pause',()=>{if(vEl)vEl.pause();});
+$('s-vid').onclick=()=>{const t=getCurrentTrack();if(!t)return toast('Reproduce una canción primero');
+  const o=vids();if(o[t.id]&&confirm('¿Quitar el video de esta canción?\n(Cancelar = elegir otro video)')){delete o[t.id];localStorage.setItem('tavik_vids',JSON.stringify(o));updateNowPlayingUI();return toast('Video quitado');}
+  const i=document.createElement('input');i.type='file';i.accept='video/*';
+  i.onchange=async()=>{const f=i.files[0];if(!f)return;await saveBlob('vid-'+t.id,f);delete vUrl['vid-'+t.id];const m=vids();m[t.id]={mode:'video'};localStorage.setItem('tavik_vids',JSON.stringify(m));toast('Video añadido ✓ Usa el botón para alternar');updateNowPlayingUI();};i.click();};
+$('s-view').onclick=()=>{const t=getCurrentTrack();if(!t)return;const m=vids();if(!m[t.id])return;m[t.id].mode=m[t.id].mode==='video'?'cover':'video';localStorage.setItem('tavik_vids',JSON.stringify(m));updateNowPlayingUI();};
+
+// ---------- LETRAS REFORZADAS (varias estrategias + auto-búsqueda)
+const JUNK=/\b(official|video|audio|oficial|lyrics?|letra|hd|hq|4k|remaster(ed)?|visualizer|clip|m[uú]sica|music)\b/gi;
+const clean=s=>(s||'').replace(/\(.*?\)|\[.*?\]|\{.*?\}/g,' ').replace(JUNK,' ').replace(/_+/g,' ').replace(/^\s*\d+[\s.\-_]+/,'').replace(/\s+/g,' ').trim();
+function cands(t){const nm=clean(t.name),ar=/desconocid/i.test(t.artist||'')?'':clean(t.artist),o=[],sp=nm.split(/\s+[-–—]\s+/);
+  if(sp.length>1){o.push([sp[0],sp.slice(1).join(' ')]);o.push([sp.slice(1).join(' '),sp[0]]);}
+  if(ar)o.push([ar,nm]);const nf=nm.replace(/\b(feat|ft|featuring)\b.*$/i,'').trim();if(ar&&nf&&nf!==nm)o.push([ar,nf]);
+  o.push(['',nm]);if(nf&&nf!==nm)o.push(['',nf]);return o;}
+async function jget(url){const c=new AbortController(),to=setTimeout(()=>c.abort(),8000);try{const r=await fetch(url,{signal:c.signal});return r.ok?await r.json():null;}catch(e){return null;}finally{clearTimeout(to);}}
+function parseLRC(s){const L=[];(s||'').split('\n').forEach(l=>{const m=l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);if(m&&m[3].trim())L.push({time:(+m[1])*60+(+m[2]),text:m[3].trim()});});return L;}
+const best=(a,d)=>{a=a.filter(i=>i&&i.syncedLyrics);if(!a.length)return null;if(d)a.sort((x,y)=>Math.abs((x.duration||0)-d)-Math.abs((y.duration||0)-d));return a[0];};
+async function findLyrics(t,silent){
+  if(!t)return;const dur=audio.duration||0;let plain=null;if(!silent)toast('Buscando letra…',9000);
+  for(const [a,n] of cands(t)){
+    const q=new URLSearchParams({track_name:n});if(a)q.set('artist_name',a);
+    if(a){const g=await jget('https://lrclib.net/api/get?'+q+(dur?'&duration='+Math.round(dur):''));if(g&&g.syncedLyrics){const L=parseLRC(g.syncedLyrics);if(L.length)return done(t,L,silent);}}
+    for(const url of ['https://lrclib.net/api/search?'+q,'https://lrclib.net/api/search?q='+encodeURIComponent((a+' '+n).trim())]){
+      const r=await jget(url)||[];const b=best(r,dur);if(b){const L=parseLRC(b.syncedLyrics);if(L.length)return done(t,L,silent);}
+      if(!plain)plain=r.find(i=>i.plainLyrics)||null;}
+  }
+  if(plain&&dur&&!silent){const ls=plain.plainLyrics.split('\n').map(x=>x.trim()).filter(Boolean),step=(dur-8)/ls.length;
+    return done(t,ls.map((x,i)=>({time:4+i*step,text:x})),false,true);}
+  if(!silent)toast('No encontré letra. Prueba el Editor o revisa el nombre.');}
+function done(t,L,silent,approx){t.lyrics=L;saveData();if(getCurrentTrack()===t){state.currentLyrics=[...L];state.lyricIndex=-1;renderLyrics();}
+  toast(approx?'Letra sin tiempos exactos (aproximada)':(silent?'✨ Letra encontrada automáticamente':'Letra lista: '+L.length+' líneas ✓'),3000);}
+$('s-lrc').onclick=()=>findLyrics(getCurrentTrack(),false);
+let auto=localStorage.getItem('tavik_autolrc')!=='0';const tried=new Set();
+const paintAuto=()=>$('s-auto').classList.toggle('on',auto);paintAuto();
+$('s-auto').onclick=()=>{auto=!auto;localStorage.setItem('tavik_autolrc',auto?'1':'0');paintAuto();toast(auto?'Auto-letras activado':'Auto-letras apagado');};
+audio.addEventListener('loadedmetadata',()=>{const t=getCurrentTrack();if(auto&&t&&!(t.lyrics&&t.lyrics.length)&&!tried.has(t.id)&&navigator.onLine){tried.add(t.id);findLyrics(t,true);}});
+
+// ---------- MEZCLADOR (2 decks + crossfader)
+const bd=new Audio();bd.preload='auto';const mx={x:0,id:null,raf:0};
+const master=()=>+($('volume-slider').value||1);
+function mixApply(){const a=mx.x*Math.PI/2;audio.volume=Math.cos(a)*master();bd.volume=Math.sin(a)*master();}
+$('volume-slider').addEventListener('input',mixApply);
+async function loadB(sel){const t=state.tracks.find(x=>x.id===sel.value);if(!t)return false;
+  if(mx.id!==t.id){bd.pause();const u=await ensureTrackUrl(t);if(!u){toast('Reproduce esa canción una vez para vincularla');return false;}bd.src=u;mx.id=t.id;}return true;}
+async function handoff(){const id=mx.id,t=bd.currentTime;bd.pause();mx.x=0;mixApply();const inQ=state.queue.includes(id);if(inQ)state.currentIndex=state.queue.indexOf(id);
+  await playTrackById(id,!inQ);try{audio.currentTime=t;}catch(e){}toast('Ahora suena el deck B ✓');}
+function openMixer(){const cur=getCurrentTrack();
+  openModal('<h3 style="margin-bottom:12px">🎛 Mezclador</h3><div class="form-group"><label>Deck A · suena ahora</label><div>'+(cur?escapeHtml(cur.name):'Nada reproduciéndose')+'</div></div>'
+  +'<div class="form-group"><label>Deck B</label><select id="mx-b">'+state.tracks.map(t=>'<option value="'+t.id+'"'+(t.id===mx.id?' selected':'')+'>'+escapeHtml(t.name)+'</option>').join('')+'</select></div>'
+  +'<div class="form-group"><label>Crossfader · A ◀ ▶ B</label><input type="range" id="mx-x" min="0" max="100" value="'+mx.x*100+'" style="width:100%;accent-color:var(--accent)"></div>'
+  +'<div class="form-group"><label>Duración de auto-mezcla</label><select id="mx-d"><option value="4">4 s</option><option value="8" selected>8 s</option><option value="14">14 s</option></select></div>'
+  +'<div style="display:flex;gap:8px"><button class="btn btn-secondary" style="flex:1" id="mx-pb">▶/⏸ B</button><button class="btn btn-primary" style="flex:2" id="mx-auto">Mezclar ahora ✨</button></div>');
+  const sel=$('mx-b');
+  $('mx-x').oninput=async e=>{mx.x=e.target.value/100;if(mx.x>0&&await loadB(sel)&&bd.paused)bd.play().catch(()=>{});mixApply();};
+  $('mx-pb').onclick=async()=>{if(await loadB(sel))bd.paused?bd.play().catch(()=>{}):bd.pause();};
+  $('mx-auto').onclick=async()=>{if(!getCurrentTrack())return toast('Reproduce una canción en A primero');if(!await loadB(sel))return;
+    cancelAnimationFrame(mx.raf);const dur=+$('mx-d').value*1000,x0=mx.x,t0=performance.now();if(bd.paused)bd.play().catch(()=>{});toast('Mezclando…');
+    const step=now=>{const k=Math.min(1,(now-t0)/dur);mx.x=x0+(1-x0)*k;mixApply();const s=$('mx-x');if(s)s.value=mx.x*100;if(k<1)mx.raf=requestAnimationFrame(step);else handoff();};mx.raf=requestAnimationFrame(step);};}
+$('s-mix').onclick=openMixer;
+
+// ---------- ESTADÍSTICAS
+const P=J('tavik_plays','{}');let lastId=null,lastT=0,acc=0,cnt=false,lastSave=0;
+audio.addEventListener('timeupdate',()=>{const t=getCurrentTrack();if(!t)return;if(t.id!==lastId){lastId=t.id;acc=0;cnt=false;lastT=audio.currentTime;return;}
+  const d=audio.currentTime-lastT;lastT=audio.currentTime;if(d<=0||d>1.5||audio.paused)return;const p=P[t.id]=P[t.id]||{n:0,s:0};p.s+=d;acc+=d;
+  if(!cnt&&acc>=30){cnt=true;p.n++;}if(Date.now()-lastSave>10000){lastSave=Date.now();localStorage.setItem('tavik_plays',JSON.stringify(P));}});
+audio.addEventListener('pause',()=>localStorage.setItem('tavik_plays',JSON.stringify(P)));
+$('s-stat').onclick=()=>{const rows=Object.entries(P).map(([id,v])=>({t:state.tracks.find(x=>x.id===id),...v})).filter(r=>r.t).sort((a,b)=>b.s-a.s).slice(0,6);
+  const tot=Object.values(P).reduce((a,v)=>a+v.s,0),mxs=rows[0]?rows[0].s:1;
+  openModal('<h3 style="margin-bottom:6px">📊 Tu música</h3><p style="opacity:.7;margin-bottom:12px">'+Math.round(tot/60)+' minutos escuchados en total</p>'+(rows.length?rows.map((r,i)=>'<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:.85rem"><span>'+(i+1)+'. '+escapeHtml(r.t.name)+'</span><span style="opacity:.7">'+r.n+'× · '+Math.round(r.s/60)+' min</span></div><div style="height:6px;border-radius:6px;background:rgba(255,255,255,.1);margin-top:4px"><div style="height:100%;border-radius:6px;width:'+(r.s/mxs*100)+'%;background:var(--accent)"></div></div></div>').join(''):'<p style="opacity:.6">Aún no hay datos. ¡Pon música!</p>'));};
+
+audio.addEventListener('loadedmetadata',paintView);
 })();
 
 (async function init(){
