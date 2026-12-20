@@ -2041,7 +2041,7 @@ document.head.appendChild(css);
 // --- Panel de botones + canvas del visualizador
 const cv=document.createElement('canvas');cv.id='viz';cv.width=600;cv.height=130;$('np-cover').after(cv);
 const p=document.createElement('div');p.className='studio';
-p.innerHTML='<button class="btn btn-secondary" id="s-lrc">🔎 Buscar letra</button><button class="btn btn-secondary" id="s-full">🎤 Karaoke</button><button class="btn btn-secondary" id="s-col">🎨 Color auto</button><button class="btn btn-secondary" id="s-spd">⚡ 1x</button><button class="btn btn-secondary" id="s-ab">🔁 A-B</button><button class="btn btn-secondary" id="s-mix">🎛 Mezclador</button><button class="btn btn-secondary" id="s-vid">🎬 Video</button><button class="btn btn-secondary" id="s-view" style="display:none">🖼 Ver</button><button class="btn btn-secondary" id="s-viz">🌈 Visual</button><button class="btn btn-secondary" id="s-auto">✨ Auto-letra</button><button class="btn btn-secondary" id="s-stat">📊 Stats</button>';
+p.innerHTML='<button class="btn btn-secondary" id="s-lrc">🔎 Buscar letra</button><button class="btn btn-secondary" id="s-full">🎤 Karaoke</button><button class="btn btn-secondary" id="s-col">🎨 Color auto</button><button class="btn btn-secondary" id="s-spd">⚡ 1x</button><button class="btn btn-secondary" id="s-ab">🔁 A-B</button><button class="btn btn-secondary" id="s-mix">🎛 Mezclador</button><button class="btn btn-secondary" id="s-vid">🎬 Video</button><button class="btn btn-secondary" id="s-view" style="display:none">🖼 Ver</button><button class="btn btn-secondary" id="s-viz">🌈 Visual</button><button class="btn btn-secondary" id="s-auto">✨ Auto-letra</button><button class="btn btn-secondary" id="s-stat">📊 Stats</button><button class="btn btn-secondary" id="s-real">📶 Visual real</button>';
 $('lyrics-display').before(p);
 
 let vs=+localStorage.getItem('tavik_vs')||0;
@@ -2062,12 +2062,17 @@ const g=cv.getContext('2d');const data=new Uint8Array(64);let fake=0;
   const bass=(data[0]+data[1]+data[2]+data[3])/1020;
   $('np-cover').style.transform='scale('+(1+bass*.05)+')';
 })();
+let REAL=localStorage.getItem('tavik_realviz')==='1';
+const paintReal=()=>document.getElementById('s-real').classList.toggle('on',REAL);paintReal();
 audio.addEventListener('play',()=>{
   const t=getCurrentTrack();const local=t&&!t.online&&!t.url;
-  if(local)initEQ();
+  if(REAL&&local)initEQ();
   if(eqState.ctx&&eqState.ctx.state==='suspended')eqState.ctx.resume();
-  eqState.useReal=!!(eqState.analyser&&local);
+  eqState.useReal=!!(eqState.ready&&eqState.analyser&&local);
 });
+document.getElementById('s-real').onclick=()=>{REAL=!REAL;localStorage.setItem('tavik_realviz',REAL?'1':'0');paintReal();
+  if(REAL){const t=getCurrentTrack();if(t&&!t.online&&!t.url&&!audio.paused){initEQ();eqState.useReal=!!eqState.analyser;}toast('Visual real ON. Si tu teléfono corta el audio con la pantalla apagada, desactívalo y reinicia la app',5000);}
+  else toast('Visual real OFF. Reinicia la app para liberar el audio por completo',4000);};
 
 // --- Color automático desde la portada
 let dyn=localStorage.getItem('tavik_dyn')!=='0';
@@ -2201,7 +2206,7 @@ $('volume-slider').addEventListener('input',mixApply);
 async function loadB(sel){const t=state.tracks.find(x=>x.id===sel.value);if(!t)return false;if(mx.id===t.id&&bd)return true;
   if(bd)bd.pause();const u=await ensureTrackUrl(t);if(!u){toast('Reproduce esa canción una vez para vincularla');return false;}
   bd=new Audio();bd.preload='auto';bd.src=u;mx.id=t.id;bdGain=null;bdAn=null;
-  if(!t.online&&!t.url){try{const c=getCtx(),s=c.createMediaElementSource(bd);bdGain=c.createGain();bdAn=c.createAnalyser();bdAn.fftSize=128;bdAn.smoothingTimeConstant=.78;s.connect(bdGain);bdGain.connect(bdAn);bdGain.connect(c.destination);if(c.state==='suspended')c.resume();}catch(e){bdGain=null;bdAn=null;}}
+  if(!t.online&&!t.url&&(eqState.ready||localStorage.getItem('tavik_realviz')==='1')){try{const c=getCtx(),s=c.createMediaElementSource(bd);bdGain=c.createGain();bdAn=c.createAnalyser();bdAn.fftSize=128;bdAn.smoothingTimeConstant=.78;s.connect(bdGain);bdGain.connect(bdAn);bdGain.connect(c.destination);if(c.state==='suspended')c.resume();}catch(e){bdGain=null;bdAn=null;}}
   ['timeupdate','play','pause'].forEach(ev=>bd.addEventListener(ev,mediaSync));mixApply();return true;}
 async function promote(id,t){if(bd)bd.pause();mx.x=0;mixApply();const inQ=state.queue.includes(id);if(inQ)state.currentIndex=state.queue.indexOf(id);
   await playTrackById(id,!inQ);if(t)try{audio.currentTime=t;}catch(e){}paintDecks();}
@@ -2218,6 +2223,9 @@ if(MS){const h=(a,f)=>{try{MS.setActionHandler(a,f);}catch(e){}};
   h('seekto',e=>{const el=(mx.x>.5&&bOn())?bd:audio;el.currentTime=e.seekTime;});}
 audio.addEventListener('pause',()=>{if(!audio.ended&&mx.x>.5&&bOn()){res.b=true;bd.pause();}});
 audio.addEventListener('play',()=>{if(res.b&&bd&&mx.x>.5){res.b=false;bd.play().catch(()=>{});}});
+const resumeCtx=()=>{[eqState.ctx,bctx].forEach(c=>{if(c&&c.state!=='running'&&c.state!=='closed')c.resume().catch(()=>{});});};
+document.addEventListener('visibilitychange',()=>{if(!audio.paused||bOn())resumeCtx();});
+setInterval(()=>{if(!audio.paused||bOn())resumeCtx();},2000);
 // --- Interfaz del mezclador
 const COLB='255,138,0';let cur=null;
 const coverHtml=t=>t&&t.cover?'<img src="'+t.cover+'">':'🎵';
@@ -2237,7 +2245,6 @@ function mixLoop(){if(!$('mx-ca')||!$('modal').classList.contains('open'))return
   $('mx-cvb').style.transform='scale('+sb+')';$('mx-cvb').style.opacity=.5+.5*gb;$('mx-cvb').style.boxShadow='0 8px 30px rgba('+COLB+','+gb*.55+')';
   $('mx-pa').textContent=audio.paused?'▶':'⏸';$('mx-pbt').textContent=bOn()?'⏸':'▶';}
 function openMixer(){
-  if(!getCurrentTrack()||!getCurrentTrack().online){try{initEQ();}catch(e){}}
   openModal('<h3 style="margin-bottom:12px">🎛 Mezclador</h3><div style="display:flex;gap:12px">'
   +'<div class="mxd"><div class="mxc" id="mx-cva"></div><span class="mxb" style="background:var(--accent)">DECK A</span><div class="mxt" id="mx-ta"></div><canvas id="mx-ca" width="300" height="112"></canvas><button class="btn btn-secondary btn-sm" style="width:100%;margin-top:8px" id="mx-pa">⏸</button></div>'
   +'<div class="mxd"><div class="mxc" id="mx-cvb"></div><span class="mxb" style="background:rgb('+COLB+')">DECK B</span><div class="mxt" id="mx-tb"></div><canvas id="mx-cb" width="300" height="112"></canvas><button class="btn btn-secondary btn-sm" style="width:100%;margin-top:8px" id="mx-pbt">▶</button></div></div>'
